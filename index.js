@@ -1,0 +1,65 @@
+import mongoose from "mongoose";
+import cron from "node-cron";
+
+const { MONGO_SOURCE_URI, MONGO_TARGET_URI } = process.env;
+
+async function backup() {
+  const today = new Date().toISOString().split("T")[0].replace(/-/g, "");
+  const backupDbName = `backup_${today}`;
+  console.log(
+    `[INFO] Starting backup into ${backupDbName} at ${new Date().toISOString()}`
+  );
+
+  let sourceConn, targetConn;
+  try {
+    // Connect
+    sourceConn = await mongoose.createConnection(MONGO_SOURCE_URI).asPromise();
+    targetConn = await mongoose.createConnection(MONGO_TARGET_URI).asPromise();
+
+    const sourceDb = sourceConn.db;
+    const targetDb = targetConn.useDb(backupDbName);
+
+    // Copy collections
+    const collections = await sourceDb.listCollections().toArray();
+    for (const coll of collections) {
+      console.log(`[INFO] Copying collection: ${coll.name}`);
+      const docs = await sourceDb.collection(coll.name).find().toArray();
+
+      if (docs.length > 0) {
+        await targetDb.collection(coll.name).deleteMany({});
+        await targetDb.collection(coll.name).insertMany(docs);
+        console.log(
+          `[INFO] Wrote ${docs.length} docs to ${backupDbName}.${coll.name}`
+        );
+      }
+    }
+
+    console.log(`[INFO] Backup into ${backupDbName} completed ✅`);
+
+    // Retention: keep only last 7 backups
+    const dbs = await targetConn.db.admin().listDatabases();
+    const backups = dbs.databases
+      .map((d) => d.name)
+      .filter((n) => n.startsWith("backup_"))
+      .sort(); // sorted by name = date order
+
+    if (backups.length > 7) {
+      const toDelete = backups.slice(0, backups.length - 7);
+      for (const dbName of toDelete) {
+        console.log(`[INFO] Removing old backup DB: ${dbName}`);
+        await targetConn.db(dbName).dropDatabase();
+      }
+    }
+  } catch (err) {
+    console.error("[ERROR] Backup failed:", err);
+  } finally {
+    if (sourceConn) await sourceConn.close();
+    if (targetConn) await targetConn.close();
+  }
+}
+
+// Run daily at midnight (UTC)
+cron.schedule("0 0 * * *", backup);
+
+// Run once immediately on startup
+backup();
