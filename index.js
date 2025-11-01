@@ -37,17 +37,19 @@ async function backup() {
     console.log(`[INFO] Backup into ${backupDbName} completed ✅`);
 
     // Retention: keep only last 7 backups
-    const dbs = await targetConn.db.admin().listDatabases();
+    const adminDb = targetConn.db.admin();
+    const dbs = await adminDb.listDatabases();
     const backups = dbs.databases
       .map((d) => d.name)
       .filter((n) => n.startsWith("backup_"))
-      .sort(); // sorted by name = date order
+      .sort();
 
     if (backups.length > 7) {
       const toDelete = backups.slice(0, backups.length - 7);
       for (const dbName of toDelete) {
         console.log(`[INFO] Removing old backup DB: ${dbName}`);
-        await targetConn.db(dbName).dropDatabase();
+        const dbToDrop = targetConn.client.db(dbName);
+        await dbToDrop.dropDatabase();
       }
     }
   } catch (err) {
