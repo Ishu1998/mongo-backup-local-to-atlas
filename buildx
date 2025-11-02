@@ -1,0 +1,10 @@
+docker buildx install
+
+docker buildx create --name multiarch-builder --driver docker-container --use
+docker buildx inspect --bootstrap  # Inspects and starts the builder
+
+
+docker buildx build \
+  --platform linux/amd64,linux/arm64,linux/arm/v7 \
+  -t git.crasscloud.xyz/kruzty/mongo-backup-local-to-atlas:latest \
+  --push .
