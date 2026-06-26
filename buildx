@@ -6,5 +6,5 @@ docker buildx inspect --bootstrap  # Inspects and starts the builder
 
 docker buildx build \
   --platform linux/amd64,linux/arm64,linux/arm/v7 \
-  -t git.crasscloud.xyz/kruzty/mongo-backup-local-to-atlas:latest \
+  -t YOUR_IMAGE:latest \
   --push .

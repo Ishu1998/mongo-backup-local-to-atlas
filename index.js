@@ -1,13 +1,13 @@
 import mongoose from "mongoose";
 import cron from "node-cron";
 
-const { MONGO_SOURCE_URI, MONGO_TARGET_URI } = process.env;
+const { MONGO_SOURCE_URI, MONGO_TARGET_URI, BACKUP_COUNT = 7 } = process.env;
 
 async function backup() {
   const today = new Date().toISOString().split("T")[0].replace(/-/g, "");
   const backupDbName = `backup_${today}`;
   console.log(
-    `[INFO] Starting backup into ${backupDbName} at ${new Date().toISOString()}`
+    `[INFO] Starting backup into ${backupDbName} at ${new Date().toISOString()}`,
   );
 
   let sourceConn, targetConn;
@@ -29,14 +29,14 @@ async function backup() {
         await targetDb.collection(coll.name).deleteMany({});
         await targetDb.collection(coll.name).insertMany(docs);
         console.log(
-          `[INFO] Wrote ${docs.length} docs to ${backupDbName}.${coll.name}`
+          `[INFO] Wrote ${docs.length} docs to ${backupDbName}.${coll.name}`,
         );
       }
     }
 
     console.log(`[INFO] Backup into ${backupDbName} completed ✅`);
 
-    // Retention: keep only last 7 backups
+    // Retention: keep only last n backups
     const adminDb = targetConn.db.admin();
     const dbs = await adminDb.listDatabases();
     const backups = dbs.databases
@@ -44,8 +44,8 @@ async function backup() {
       .filter((n) => n.startsWith("backup_"))
       .sort();
 
-    if (backups.length > 7) {
-      const toDelete = backups.slice(0, backups.length - 7);
+    if (backups.length > Number(BACKUP_COUNT)) {
+      const toDelete = backups.slice(0, backups.length - Number(BACKUP_COUNT));
       for (const dbName of toDelete) {
         console.log(`[INFO] Removing old backup DB: ${dbName}`);
         const dbToDrop = targetConn.client.db(dbName);
